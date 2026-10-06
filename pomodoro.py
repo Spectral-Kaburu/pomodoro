@@ -22,9 +22,11 @@ PomodoroUI       – urwid widget construction and display updates
 PomodoroApp      – wires everything together, owns the MainLoop
 """
 
+import argparse
 import signal
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, asdict, fields
 from pathlib import Path
 from typing import Optional
@@ -499,9 +501,14 @@ class PomodoroApp:
     BUG FIX: ``urwid.MainLoop(..., timeout=1)`` is not valid.  Removed.
     """
 
-    def __init__(self) -> None:
-        self.config_mgr = ConfigManager(CONFIG_PATH)
-        self.timer = PomodoroTimer(self.config_mgr)
+    def __init__(self, timer: Optional[PomodoroTimer] = None) -> None:
+        if timer is None:
+            self.config_mgr = ConfigManager(CONFIG_PATH)
+            self.timer = PomodoroTimer(self.config_mgr)
+        else:
+            self.timer = timer
+            self.config_mgr = timer._config_mgr
+            
         self.ui = PomodoroUI(self.timer)
         self.mainloop: Optional[urwid.MainLoop] = None
         self._alarm_handle = None  # urwid alarm handle
@@ -626,12 +633,77 @@ class PomodoroApp:
 
 
 # ---------------------------------------------------------------------------
+# 6. Headless Orchestrator
+# ---------------------------------------------------------------------------
+
+class HeadlessApp:
+    """Runs the timer without urwid in the terminal."""
+    
+    def __init__(self, timer: PomodoroTimer) -> None:
+        self.timer = timer
+
+    def run(self) -> None:
+        mode_label = PomodoroTimer.MODES.get(self.timer.current_mode, {}).get("label", "Unknown")
+        print(f"Starting headless mode: {mode_label}")
+        print("Press Ctrl+C to save and exit.\n")
+        self.timer.start()
+        
+        def _sigint_handler(signum, frame):
+            print("\nExiting...")
+            self.timer._save()
+            sys.exit(0)
+            
+        signal.signal(signal.SIGINT, _sigint_handler)
+        
+        try:
+            while True:
+                if self.timer.is_running:
+                    if self.timer.remaining_time > 0:
+                        self.timer.remaining_time -= 1
+                    
+                    if self.timer.remaining_time <= 0:
+                        self.timer._bell()
+                        self.timer._send_notification(
+                            "Pomodoro Complete",
+                            f"Time for {self.timer.next_phase_name()}!",
+                        )
+                        self.timer._advance_phase()
+                        print(f"\nPhase change! Now in: {self.timer.phase}")
+                
+                # Print progress on the same line
+                mins, secs = divmod(self.timer.remaining_time, 60)
+                sys.stdout.write(f"\r[{self.timer.phase}] {mins:02d}:{secs:02d} remaining (Pomodoro {self.timer.pomodoro_count}/4)   ")
+                sys.stdout.flush()
+                
+                time.sleep(TICK_INTERVAL)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self.timer._save()
+            print("\nExited.")
+
+# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 
 def main() -> None:
     """Create and run the Pomodoro application."""
-    app = PomodoroApp()
+    parser = argparse.ArgumentParser(description="Pomodoro TUI Timer")
+    parser.add_argument("--headless", action="store_true", help="Run without UI")
+    parser.add_argument("--mode", choices=["1", "2", "3"], default=None, help="Timer mode (1: Pomodoro, 2: Deep Work, 3: Burst)")
+    args = parser.parse_args()
+
+    config_mgr = ConfigManager(CONFIG_PATH)
+    timer = PomodoroTimer(config_mgr)
+    
+    if args.mode:
+        timer.switch_mode(args.mode)
+        
+    if args.headless:
+        app = HeadlessApp(timer)
+    else:
+        app = PomodoroApp(timer)
+        
     app.run()
 
 
