@@ -689,8 +689,8 @@ class HeadlessApp:
 def main() -> None:
     """Create and run the Pomodoro application."""
     parser = argparse.ArgumentParser(description="Pomodoro TUI Timer")
-    parser.add_argument("--headless", action="store_true", help="Run without UI")
-    parser.add_argument("--mode", choices=["1", "2", "3"], default=None, help="Timer mode (1: Pomodoro, 2: Deep Work, 3: Burst)")
+    parser.add_argument("-H", "--headless", action="store_true", help="Run without UI")
+    parser.add_argument("-m", "--mode", choices=["1", "2", "3"], default=None, help="Timer mode (1: Pomodoro, 2: Deep Work, 3: Burst)")
     args = parser.parse_args()
 
     config_mgr = ConfigManager(CONFIG_PATH)
