@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+
+# Project-irrelevant files
+pomodoro_template.py
+git-commits.zip
+package.json
+package-lock.json
+TOOLS_REFERENCE.md
+
+# Editor / OS
+.DS_Store
+*.swp
+*.swo
+.idea/
+.vscode/
