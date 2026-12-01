@@ -16,6 +16,18 @@ pip install -r requirements.txt
 python pomodoro.py
 ```
 
+## CLI Options
+
+| Flag | Action |
+|------|--------|
+| `-H`, `--headless` | Run without the urwid UI — prints the countdown to stdout |
+| `-m`, `--mode <1\|2\|3>` | Start in a preset mode: `1` Pomodoro, `2` Deep Work, `3` Burst |
+
+```bash
+python pomodoro.py                       # interactive TUI
+python pomodoro.py -H -m 2               # headless, Deep Work preset
+```
+
 ## Keyboard Controls
 
 | Key | Action |
@@ -25,7 +37,10 @@ python pomodoro.py
 | `+` / `=` | Add 1 minute to current phase |
 | `-` | Remove 1 minute from current phase |
 | `S` | Skip to next phase |
+| `1` / `2` / `3` | Switch mode — 🍅 Pomodoro (25/5/15), 🧠 Deep Work (90/20/30), ⚡ Burst (10/2/10) |
 | `Q` | Quit |
+
+`R` also clears the day's completed-pomodoro counter along with the cycle.
 
 ## Session Flow
 
@@ -38,9 +53,12 @@ Work (25m) → Short Break (5m) → Work → ... (×4) → Long Break (15m) → 
 The app reads and writes **only** `~/.config/pomodoro-tui/config.yml`.
 There is no config file in this repository — durations and counters come from
 the defaults in `PomodoroConfig` until that user-level file exists.
-Edit that file, or use `+`/`-` in-app, to customise durations.
+Edit that file, or use `+`/`-`/`S`/`R` in-app, to customise durations.
+Durations are clamped to a 1-minute minimum; each edit is saved immediately.
 
 ## Module Structure
+
+`main()` parses the flags above and selects the runner.
 
 | Class | Responsibility |
 |-------|---------------|
