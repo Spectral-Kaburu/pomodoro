@@ -566,8 +566,10 @@ class PomodoroApp:
         if self.timer.tick() == "phase_change":
             self.ui.clear_warning()
 
-        if self.timer.is_running:
-            self.ui.update_display()
+        # Refresh unconditionally: adjustments (+/-), skips and mode switches
+        # mutate remaining_time outside the clock, so a paused timer must
+        # still re-render for those changes to become visible.
+        self.ui.update_display()
 
         # Re-arm the alarm for the next tick
         self._alarm_handle = loop.set_alarm_in(TICK_INTERVAL, self._on_tick)
