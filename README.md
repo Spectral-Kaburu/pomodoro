@@ -53,8 +53,9 @@ Work (25m) → Short Break (5m) → Work → ... (×4) → Long Break (15m) → 
 The app reads and writes **only** `~/.config/pomodoro-tui/config.yml`.
 There is no config file in this repository — durations and counters come from
 the defaults in `PomodoroConfig` until that user-level file exists.
-Edit that file, or use `+`/`-`/`S`/`R` in-app, to customise durations.
-Durations are clamped to a 1-minute minimum; each edit is saved immediately.
+Edit that file, or use `+`/`-` in-app to customise durations.
+`S` skips the current phase; `R` resets the cycle (and clears today's count).
+Durations are clamped to a 1-minute minimum; `+`/`-` changes are saved immediately.
 
 ## Module Structure
 
