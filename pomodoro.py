@@ -17,7 +17,7 @@ Modules (classes)
 -----------------
 PomodoroConfig   – plain dataclass holding all durations and counters
 ConfigManager    – load/save PomodoroConfig from/to YAML
-PomodoroTimer    – pure timer logic (no UI, no urwid)
+PomodoroTimer    – timer state machine plus the single clock (no UI, no urwid)
 PomodoroUI       – urwid widget construction and display updates
 PomodoroApp      – wires everything together, owns the MainLoop
 """
@@ -110,11 +110,11 @@ class ConfigManager:
 
 
 # ---------------------------------------------------------------------------
-# 3. Timer logic
+# 3. Timer logic & clock
 # ---------------------------------------------------------------------------
 
 class PomodoroTimer:
-    """Pure timer / state machine — no urwid dependency.
+    """Timer state machine and the single clock — no urwid dependency.
 
     Phase transitions
     -----------------
@@ -321,6 +321,46 @@ class PomodoroTimer:
         return self.PHASE_WORK
 
     # ------------------------------------------------------------------
+    # Clock
+    # ------------------------------------------------------------------
+
+    def tick(self) -> Optional[str]:
+        """Advance the timer by one second (:data:`TICK_INTERVAL`).
+
+        This is the single clock for every display layer: it decrements
+        :attr:`remaining_time` while running and, on reaching zero, rings
+        the bell, fires the desktop notification, advances to the next
+        phase (which persists state) and returns an event tag so the
+        caller can update its own display.
+
+        Returns
+        ------
+        ``"phase_change"``
+            When a phase transition just happened.
+        ``None``
+            When the timer is paused or simply still counting down.
+
+        The display layer owns its own rendering — this method never
+        prints and never touches urwid.
+        """
+        if not self.is_running:
+            return None
+
+        if self.remaining_time > 0:
+            self.remaining_time -= 1
+
+        if self.remaining_time <= 0:
+            self._bell()
+            self._send_notification(
+                "Pomodoro Complete",
+                f"Time for {self.next_phase_name()}!",
+            )
+            self._advance_phase()
+            return "phase_change"
+
+        return None
+
+    # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
 
@@ -520,23 +560,13 @@ class PomodoroApp:
     def _on_tick(self, loop: urwid.MainLoop, _user_data) -> None:
         """Called every second by the urwid alarm system.
 
-        BUG FIX: the old code called ``loop.call_later`` (doesn't exist)
-        and ``self.timer.tick(loop, None)`` (method didn't exist on timer).
-        Now all tick logic lives here.
+        The clock lives in :meth:`PomodoroTimer.tick`; this callback only
+        maps its event tag onto the widget display.
         """
+        if self.timer.tick() == "phase_change":
+            self.ui.clear_warning()
+
         if self.timer.is_running:
-            if self.timer.remaining_time > 0:
-                self.timer.remaining_time -= 1
-
-            if self.timer.remaining_time <= 0:
-                self.timer._bell()
-                self.timer._send_notification(
-                    "Pomodoro Complete",
-                    f"Time for {self.timer.next_phase_name()}!",
-                )
-                self.timer._advance_phase()
-                self.ui.clear_warning()
-
             self.ui.update_display()
 
         # Re-arm the alarm for the next tick
@@ -657,24 +687,14 @@ class HeadlessApp:
         
         try:
             while True:
-                if self.timer.is_running:
-                    if self.timer.remaining_time > 0:
-                        self.timer.remaining_time -= 1
-                    
-                    if self.timer.remaining_time <= 0:
-                        self.timer._bell()
-                        self.timer._send_notification(
-                            "Pomodoro Complete",
-                            f"Time for {self.timer.next_phase_name()}!",
-                        )
-                        self.timer._advance_phase()
-                        print(f"\nPhase change! Now in: {self.timer.phase}")
-                
+                if self.timer.tick() == "phase_change":
+                    print(f"\nPhase change! Now in: {self.timer.phase}")
+
                 # Print progress on the same line
                 mins, secs = divmod(self.timer.remaining_time, 60)
                 sys.stdout.write(f"\r[{self.timer.phase}] {mins:02d}:{secs:02d} remaining (Pomodoro {self.timer.pomodoro_count}/4)   ")
                 sys.stdout.flush()
-                
+
                 time.sleep(TICK_INTERVAL)
         except KeyboardInterrupt:
             pass
